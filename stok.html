@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Stok Bahan Ajar – SITTA UT</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav>
+  <span class="brand">📚 SITTA UT</span>
+  <a href="index.html">Beranda</a>
+  <a href="stok.html" class="active">Stok Bahan Ajar</a>
+  <a href="tracking.html">Tracking DO</a>
+</nav>
+
+<div id="app" class="container">
+  <h1>📦 Stok Bahan Ajar</h1>
+
+  <!-- ===== FILTER BAR ===== -->
+  <div class="card">
+    <h2>Filter & Sort</h2>
+    <div class="filter-bar">
+
+      <!-- Filter UT-Daerah -->
+      <div>
+        <label>UT-Daerah</label>
+        <select v-model="filterUpbjj">
+          <option value="">Semua</option>
+          <option v-for="u in upbjjList" :key="u" :value="u">{{ u }}</option>
+        </select>
+      </div>
+
+      <!-- Filter Kategori yang hanya muncul jika UT-Daerah dipilih -->
+      <div v-if="filterUpbjj">
+        <label>Kategori MK</label>
+        <select v-model="filterKategori">
+          <option value="">Semua</option>
+          <option v-for="k in kategoriList" :key="k" :value="k">{{ k }}</option>
+        </select>
+      </div>
+
+      <!-- Filter Reorder -->
+      <div>
+        <label>Tampilkan</label>
+        <select v-model="filterReorder">
+          <option value="">Semua Stok</option>
+          <option value="menipis">Stok Menipis (qty &lt; safety)</option>
+          <option value="kosong">Stok Kosong (qty = 0)</option>
+        </select>
+      </div>
+
+      <!-- Sort -->
+      <div>
+        <label>Urutkan</label>
+        <select v-model="sortBy">
+          <option value="">-- Pilih --</option>
+          <option value="judul">Judul</option>
+          <option value="qty">Stok</option>
+          <option value="harga">Harga</option>
+        </select>
+      </div>
+
+      <!-- Sort Order -->
+      <div v-if="sortBy">
+        <label>Arah</label>
+        <select v-model="sortOrder">
+          <option value="asc">A–Z / Terkecil</option>
+          <option value="desc">Z–A / Terbesar</option>
+        </select>
+      </div>
+
+      <button class="btn-secondary" @click="resetFilter">↺ Reset</button>
+    </div>
+
+    <!-- Info jumlah hasil -->
+    <p style="font-size:12px; color:#555;">
+      Menampilkan <strong>{{ filteredStok.length }}</strong> dari {{ stok.length }} bahan ajar
+      <span v-if="filterUpbjj"> — UT-Daerah: <strong>{{ filterUpbjj }}</strong></span>
+      <span v-if="filterKategori"> — Kategori: <strong>{{ filterKategori }}</strong></span>
+    </p>
+  </div>
+
+  <!-- ===== TOMBOL TAMBAH ===== -->
+  <div style="margin-bottom:12px;">
+    <button class="btn-primary" @click="bukaModalTambah">+ Tambah Bahan Ajar</button>
+  </div>
+
+  <!-- ===== TABEL STOK ===== -->
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div v-if="filteredStok.length === 0" class="empty">
+      Tidak ada data yang sesuai filter.
+    </div>
+    <table v-else>
+      <thead>
+        <tr>
+          <th>Kode</th>
+          <th>Judul Mata Kuliah</th>
+          <th>Kategori</th>
+          <th>UT-Daerah</th>
+          <th>Lokasi Rak</th>
+          <th>Stok</th>
+          <th>Safety</th>
+          <th>Status</th>
+          <th>Catatan</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="item in filteredStok"
+          :key="item.kode"
+          :class="{ 'reorder-row': item.qty < item.safety && item.qty > 0 }"
+        >
+          <td><code>{{ item.kode }}</code></td>
+          <td>{{ item.judul }}</td>
+          <td>{{ item.kategori }}</td>
+          <td>{{ item.upbjj }}</td>
+          <td>{{ item.lokasiRak }}</td>
+          <td><strong>{{ item.qty }}</strong></td>
+          <td>{{ item.safety }}</td>
+
+          <!-- Status dengan v-if / v-else-if / v-else -->
+          <td>
+            <span v-if="item.qty === 0" class="badge badge-danger">🔴 Kosong</span>
+            <span v-else-if="item.qty < item.safety" class="badge badge-warn">🟡 Menipis</span>
+            <span v-else class="badge badge-ok">🟢 Aman</span>
+          </td>
+
+          <!-- v-html untuk render HTML dari data -->
+          <td v-html="item.catatanHTML"></td>
+
+          <td>
+            <button class="btn-sm btn-edit" @click="bukaModalEdit(item)">✏️ Edit</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ===== TAMBAH STOK ===== -->
+  <div class="modal-overlay" v-if="showModalTambah">
+    <div class="modal">
+      <h2>➕ Tambah Bahan Ajar Baru</h2>
+
+      <div class="form-field">
+        <label>Kode MK <span style="color:red">*</span></label>
+        <input v-model="form.kode" :class="{ error: errors.kode }" placeholder="Contoh: EKMA4101" />
+        <div class="err-msg" v-if="errors.kode">{{ errors.kode }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Judul MK <span style="color:red">*</span></label>
+        <input v-model="form.judul" :class="{ error: errors.judul }" placeholder="Nama mata kuliah" />
+        <div class="err-msg" v-if="errors.judul">{{ errors.judul }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Kategori <span style="color:red">*</span></label>
+        <select v-model="form.kategori" :class="{ error: errors.kategori }">
+          <option value="">-- Pilih --</option>
+          <option v-for="k in kategoriList" :key="k" :value="k">{{ k }}</option>
+        </select>
+        <div class="err-msg" v-if="errors.kategori">{{ errors.kategori }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>UT-Daerah <span style="color:red">*</span></label>
+        <select v-model="form.upbjj" :class="{ error: errors.upbjj }">
+          <option value="">-- Pilih --</option>
+          <option v-for="u in upbjjList" :key="u" :value="u">{{ u }}</option>
+        </select>
+        <div class="err-msg" v-if="errors.upbjj">{{ errors.upbjj }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Lokasi Rak <span style="color:red">*</span></label>
+        <input v-model="form.lokasiRak" :class="{ error: errors.lokasiRak }" placeholder="Contoh: R1-A1" />
+        <div class="err-msg" v-if="errors.lokasiRak">{{ errors.lokasiRak }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Harga (Rp) <span style="color:red">*</span></label>
+        <input type="number" v-model.number="form.harga" :class="{ error: errors.harga }" placeholder="65000" min="0" />
+        <div class="err-msg" v-if="errors.harga">{{ errors.harga }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Jumlah Stok <span style="color:red">*</span></label>
+        <input type="number" v-model.number="form.qty" :class="{ error: errors.qty }" min="0" />
+        <div class="err-msg" v-if="errors.qty">{{ errors.qty }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Safety Stock <span style="color:red">*</span></label>
+        <input type="number" v-model.number="form.safety" :class="{ error: errors.safety }" min="0" />
+        <div class="err-msg" v-if="errors.safety">{{ errors.safety }}</div>
+      </div>
+
+      <div class="form-field">
+        <label>Catatan (HTML diperbolehkan)</label>
+        <input v-model="form.catatanHTML" placeholder="Catatan opsional" />
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" @click="tutupModal">Batal</button>
+        <button class="btn-primary" @click="simpanTambah">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== EDIT STOK ===== -->
+  <div class="modal-overlay" v-if="showModalEdit">
+    <div class="modal">
+      <h2>✏️ Edit Stok: {{ form.kode }}</h2>
+
+      <div class="form-field">
+        <label>Judul MK</label>
+        <input v-model="form.judul" />
+      </div>
+
+      <div class="form-field">
+        <label>Jumlah Stok</label>
+        <input type="number" v-model.number="form.qty" min="0" />
+      </div>
+
+      <div class="form-field">
+        <label>Safety Stock</label>
+        <input type="number" v-model.number="form.safety" min="0" />
+      </div>
+
+      <div class="form-field">
+        <label>Harga (Rp)</label>
+        <input type="number" v-model.number="form.harga" min="0" />
+      </div>
+
+      <div class="form-field">
+        <label>Lokasi Rak</label>
+        <input v-model="form.lokasiRak" />
+      </div>
+
+      <div class="form-field">
+        <label>Catatan</label>
+        <input v-model="form.catatanHTML" />
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" @click="tutupModal">Batal</button>
+        <button class="btn-primary" @click="simpanEdit">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+<script src="js/stok-app.js"></script>
+</body>
+</html>
